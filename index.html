@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ระบบบันทึกรายงานขนส่ง</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <style>
+    body { font-family: 'Kanit', sans-serif; background-color: #f3f4f6; }
+    .input-box { width: 100%; padding: 0.75rem 1rem; font-size: 0.95rem; border-radius: 1rem; border: 1px solid #e5e7eb; outline: none; background-color: #fff; transition: all 0.2s; color: #1f2937; }
+    .input-box:focus { border-color: #a855f7; box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.15); }
+    .input-readonly { background-color: #f3f4f6; color: #111827; font-weight: bold; cursor: not-allowed; border: 1px solid #e5e7eb; }
+    .input-label { display: block; color: #374151; font-size: 0.9rem; font-weight: 500; margin-bottom: 0.35rem; }
+    .card-section { background: #ffffff; padding: 1.5rem; border-radius: 1.5rem; box-shadow: 0 4px 15px rgba(0,0,0,0.02); margin-bottom: 1.25rem; border: 1px solid #f3f4f6; }
+    .radio-custom { width: 1.25rem; height: 1.25rem; color: #a855f7; border-color: #d1d5db; }
+  </style>
+</head>
+<body class="w-full min-h-screen bg-slate-50 flex justify-center items-start p-2 sm:p-4">
+
+  <div id="fullScreenLoader" class="fixed inset-0 bg-white z-[9999] flex flex-col justify-center items-center transition-opacity duration-500">
+    <div class="w-16 h-16 border-4 border-slate-100 border-t-purple-600 rounded-full animate-spin mb-5 shadow-sm"></div>
+    <h2 class="text-xl font-bold text-slate-700 tracking-wide">กำลังเตรียมระบบ</h2>
+    <p id="loaderStatusText" class="text-sm text-purple-600 mt-2 font-medium animate-pulse">กำลังตรวจสอบข้อมูล...</p>
+  </div>
+
+  <div class="w-full max-w-xl bg-white shadow-xl rounded-[2.5rem] overflow-hidden border border-slate-100">
+    
+    <div class="bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 p-8 text-center text-white relative">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white/20 mb-3 shadow-inner">
+        <i class="fa-solid fa-shipping-fast text-3xl"></i>
+      </div>
+      <h2 class="text-2xl font-bold tracking-wide">ระบบบันทึกรายงานขนส่ง</h2>
+      <p class="text-purple-100 text-xs mt-1 opacity-90">ฟอร์มบันทึกข้อมูลและแนบบิลสไตล์โมเดิร์น</p>
+    </div>
+
+    <div id="liffStatusBox" class="mx-4 mt-4 hidden p-3 rounded-2xl text-sm flex items-center shadow-sm">
+      <i id="liffStatusIcon" class="text-2xl mr-3 ml-1"></i> 
+      <div>
+         <div id="liffStatusTitle" class="font-bold text-[15px]"></div>
+         <div id="liffStatusDesc" class="text-xs opacity-90"></div>
+      </div>
+    </div>
+
+    <form id="transportForm" onsubmit="return false;" class="p-4 sm:p-5 bg-slate-50/50 space-y-4">
+      
+      <div class="card-section">
+        <h3 class="text-sm font-bold text-purple-600 uppercase tracking-wider mb-4 flex items-center gap-2"><i class="fa-solid fa-id-card"></i> ข้อมูลหลัก</h3>
+        <div class="mb-4">
+          <label class="input-label">เลขที่ใบ 5 ส่วน (ระบุตัวเลข 8 หลัก)</label>
+          <input type="text" name="jobId" required pattern="[0-9]{8}" maxlength="8" class="input-box" placeholder="เช่น 10234567">
+        </div>
+        <div class="space-y-3">
+          <div>
+            <label class="input-label">ชื่อพนักงานขับรถ</label>
+            <select id="driverName" name="driverName" required class="input-box">
+              <option value="">-- กำลังโหลดข้อมูลพนักงาน... --</option>
+            </select>
+          </div>
+          <div>
+            <label class="input-label">ทะเบียนรถ</label>
+            <select id="truckId" name="truckId" required class="input-box">
+              <option value="">-- กำลังโหลดข้อมูลทะเบียนรถ... --</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="dynamicSectionsContainer">
+        <div class="card-section border-l-4 border-fuchsia-500" id="sectionGroup_1">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="text-sm font-bold text-fuchsia-600 uppercase tracking-wider flex items-center gap-2"><i class="fa-solid fa-map-marker-alt"></i> รายละเอียดจุดจัดส่งสินค้า จุดที่ 1</h3>
+            <span class="bg-fuchsia-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">จุดที่ 1</span>
+          </div>
+          
+          <div class="grid grid-cols-2 gap-3 mb-3.5">
+            <div>
+              <label class="input-label text-xs">วันที่ขึ้นสินค้า 1</label>
+              <input type="date" name="datePick1" required class="input-box text-sm">
+            </div>
+            <div>
+              <label class="input-label text-xs">วันที่ลงสินค้า 1</label>
+              <input type="date" name="dateDrop1" required class="input-box text-sm">
+            </div>
+          </div>
+
+          <div class="space-y-3.5 mb-4">
+            <div>
+              <label class="input-label">สถานที่ส่ง 1</label>
+              <select name="deliveryPlace1" id="deliveryPlace1" onchange="loadProductType(1)" required class="input-box">
+                <option value="">-- กำลังโหลดสถานที่... --</option>
+              </select>
+            </div>
+            <div>
+              <label class="input-label">ชนิดสินค้า 1 (อ้างอิงตามสถานที่)</label>
+              <select name="productType1" id="productType1" required class="input-box">
+                <option value="">-- เลือกสถานที่ก่อน --</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-slate-200/80 space-y-4">
+            <div class="bg-slate-50/80 p-4 rounded-2xl border border-slate-200 shadow-inner">
+              <h4 class="text-xs font-bold text-slate-600 mb-3 flex items-center gap-1.5"><i class="fa-solid fa-weight text-purple-500"></i> ชั่งน้ำหนักรถ (จุดที่ 1)</h4>
+              <div id="weightErrorAlert_1" class="hidden mb-3 p-2 bg-rose-100 text-rose-700 text-xs font-bold rounded-xl text-center">⚠️ รถหนักต้องมากกว่ารถเบาครับ</div>
+              
+              <div class="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label class="block text-[11px] text-slate-500 font-medium mb-1">รถเบาต้นทาง</label>
+                  <input type="number" id="weightEmptyStart_1" name="weightEmptyStart_1" oninput="calculateNetWeight(1, 'Start')" required class="input-box text-center text-sm" placeholder="กก.">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 font-medium mb-1">รถหนักต้นทาง</label>
+                  <input type="number" id="weightFullStart_1" name="weightFullStart_1" oninput="calculateNetWeight(1, 'Start')" required class="input-box text-center text-sm" placeholder="กก.">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-purple-700 font-bold mb-1">สุทธิต้นทาง</label>
+                  <input type="number" id="weightNetStart_1" name="weightNetStart_1" readonly class="input-box input-readonly text-center text-sm" placeholder="0">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2.5 mt-3">
+                <div>
+                  <label class="block text-[11px] text-slate-500 font-medium mb-1">รถเบาปลายทาง</label>
+                  <input type="number" id="weightEmptyEnd_1" name="weightEmptyEnd_1" oninput="calculateNetWeight(1, 'End')" required class="input-box text-center text-sm" placeholder="กก.">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 font-medium mb-1">รถหนักปลายทาง</label>
+                  <input type="number" id="weightFullEnd_1" name="weightFullEnd_1" oninput="calculateNetWeight(1, 'End')" required class="input-box text-center text-sm" placeholder="กก.">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-emerald-700 font-bold mb-1">สุทธิปลายทาง</label>
+                  <input type="number" id="weightNetEnd_1" name="weightNetEnd_1" readonly class="input-box input-readonly text-center text-sm" placeholder="0">
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-purple-50/40 p-4 rounded-2xl border border-purple-100 shadow-inner">
+              <h4 class="text-xs font-bold text-purple-700 mb-3 flex items-center gap-1.5"><i class="fa-solid fa-tachometer-alt"></i> มาตรวัดไมล์เดินทาง (จุดที่ 1)</h4>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="input-label text-xs">ไมล์เริ่มจากบริษัท</label>
+                  <input type="number" name="mileStartCompany_1" required class="input-box text-sm" placeholder="km">
+                </div>
+                <div>
+                  <label class="input-label text-xs" data-label="start-cus-1">ไมล์ถึงลูกค้า</label>
+                  <input type="number" name="mileStartCustomer_1" required class="input-box text-sm" placeholder="km">
+                </div>
+                <div>
+                  <label class="input-label text-xs" data-label="end-cus-1">ไมล์เริ่มจากลูกค้า</label>
+                  <input type="number" name="mileEndCustomer_1" required class="input-box text-sm" placeholder="km">
+                </div>
+                <div>
+                  <label class="input-label text-xs" data-label="end-comp-1">ไมล์ถึงบริษัท</label>
+                  <input type="number" name="mileEndCompany_1" required class="input-box text-sm" placeholder="km">
+                </div>
+                <div class="col-span-2 grid grid-cols-2 gap-3 mt-1 pt-2 border-t border-dashed border-purple-200">
+                  <div>
+                    <label class="input-label text-xs">เลขไมล์ดุมล้อออกบริษัท</label>
+                    <input type="number" name="mileHubCompany_1" required class="input-box text-sm" placeholder="ระบุเลขดุมล้อ">
+                  </div>
+                  <div>
+                    <label class="input-label text-xs" data-label="hub-end-1">เลขไมล์ดุมล้อถึงบริษัท</label>
+                    <input type="number" name="mileHubEndCompany_1" required class="input-box text-sm" placeholder="ระบุเลขดุมล้อ">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-1 space-y-2">
+        <button type="button" onclick="addLocationGroupField()" class="w-full py-3 bg-purple-100 hover:bg-purple-200 text-purple-700 font-bold text-xs rounded-2xl flex justify-center items-center gap-1.5 transition-colors shadow-sm">
+          <i class="fa-solid fa-plus-circle"></i> ➕ เพิ่มจุดจอดขนส่งสินค้าถัดไป
+        </button>
+        <button type="button" id="btnRemoveLocGroup" onclick="removeLocationGroupField()" class="w-full py-2 bg-rose-50 text-rose-600 font-bold text-xs rounded-2xl hidden border border-rose-100">
+          <i class="fa-solid fa-trash-alt"></i> ลบจุดจอดขนส่งล่าสุดออก
+        </button>
+      </div>
+
+      <div class="card-section border-amber-100 bg-amber-50/10">
+        <h3 class="text-sm font-bold text-amber-700 uppercase tracking-wider mb-3 flex items-center gap-2"><i class="fa-solid fa-gas-pump"></i> ข้อมูลการเติมน้ำมันดีเซล (โซล่า)</h3>
+        <div class="grid grid-cols-2 gap-3 mb-4">
+          <div>
+            <label class="input-label">ลิตรเติมในบริษัท</label>
+            <input type="number" step="0.01" name="gasLitresInside" required class="input-box text-center" placeholder="0.00">
+          </div>
+          <div>
+            <label class="input-label">ราคาโซล่าในบริษัท (Rate)</label>
+            <select name="gasPriceInside" id="gasPriceInside" required class="input-box text-center cursor-pointer">
+              <option value="" disabled selected>-- เลือกเรทราคา --</option>
+            </select>
+          </div>
+        </div>
+        <div class="bg-white p-3.5 rounded-2xl border border-amber-200 shadow-sm">
+          <label class="block text-slate-700 text-xs font-bold mb-2">ในการเดินทางครั้งนี้ มีการเติมน้ำมันนอกบริษัทหรือไม่?</label>
+          <div class="flex gap-6">
+            <label class="inline-flex items-center text-sm cursor-pointer"><input type="radio" name="hasOutsideGas" value="no" checked onclick="toggleSection('gasOutsideSection', false)" class="radio-custom mr-2"> ไม่มีการเติมด้านนอก</label>
+            <label class="inline-flex items-center text-sm cursor-pointer"><input type="radio" name="hasOutsideGas" value="yes" onclick="toggleSection('gasOutsideSection', true)" class="radio-custom mr-2"> มีการเติมด้านนอก</label>
+          </div>
+        </div>
+        <div id="gasOutsideSection" class="hidden space-y-3 mt-3 pt-3 border-t border-dashed border-amber-200">
+          <div id="gasContainer" class="space-y-3"></div>
+          <button type="button" onclick="addGasField()" class="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-sm"><i class="fa-solid fa-plus"></i> เพิ่มรายการบิลน้ำมันนอกบริษัท</button>
+        </div>
+      </div>
+
+      <div class="card-section">
+        <h3 class="text-sm font-bold text-slate-600 uppercase tracking-wider mb-3 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> ค่าใช้จ่ายระหว่างเดินทาง</h3>
+        <div class="mb-4 bg-slate-50 p-3.5 rounded-2xl border">
+          <label class="block text-slate-700 text-xs font-bold mb-2">ค่าทางด่วน</label>
+          <div class="flex gap-6 mb-3">
+            <label class="text-sm cursor-pointer"><input type="radio" name="hasExpressway" value="no" checked onclick="toggleSection('expSection', false)" class="radio-custom mr-1.5"> ไม่มี</label>
+            <label class="text-sm cursor-pointer"><input type="radio" name="hasExpressway" value="yes" onclick="toggleSection('expSection', true)" class="radio-custom mr-1.5"> มี</label>
+          </div>
+          <div id="expSection" class="hidden space-y-2">
+            <input type="number" step="0.01" name="expresswayFee_1" id="expFee_1" class="input-box" placeholder="ค่าทางด่วน (บาท)">
+            <div class="text-xs text-slate-500 font-medium">แนบหลักฐานรูปภาพ บิลค่าทางด่วน:</div>
+            <input type="file" accept="image/*" id="file_exp_1" class="w-full text-xs text-slate-600 bg-white p-2 rounded-xl border">
+          </div>
+        </div>
+
+        <div class="mb-4 bg-slate-50 p-3.5 rounded-2xl border">
+          <label class="block text-slate-700 text-xs font-bold mb-2">ค่าซ่อมนอกบริษัท</label>
+          <div class="flex gap-6 mb-3">
+            <label class="text-sm cursor-pointer"><input type="radio" name="hasRepair" value="no" checked onclick="toggleSection('repairSection', false)" class="radio-custom mr-1.5"> ไม่มี</label>
+            <label class="text-sm cursor-pointer"><input type="radio" name="hasRepair" value="yes" onclick="toggleSection('repairSection', true)" class="radio-custom mr-1.5"> มี</label>
+          </div>
+          <div id="repairSection" class="hidden space-y-2">
+            <input type="number" step="0.01" name="repairFee_1" id="repairFee_1" class="input-box" placeholder="ค่าซ่อมนอก (บาท)">
+            <div class="text-xs text-slate-500 font-medium">แนบรูปภาพบิลค่าซ่อม:</div>
+            <input type="file" accept="image/*" id="file_repair_1" class="w-full text-xs text-slate-600 bg-white p-2 rounded-xl border">
+          </div>
+        </div>
+
+        <div>
+          <label class="input-label font-bold">GPS จาก DTC (หากไม่มีให้ระบุ 0)</label>
+          <input type="number" name="gpsDtc" value="0" required class="input-box text-center font-bold text-lg">
+        </div>
+      </div>
+
+      <button type="button" onclick="prepareSummary()" id="submitBtn" class="w-full py-4 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 text-white font-bold rounded-2xl shadow-lg flex justify-center items-center gap-2 text-base transform active:scale-95 transition-transform">
+        <span id="btnText"><i class="fa-solid fa-list-check"></i> ตรวจสอบข้อมูลก่อนส่ง</span>
+        <div id="btnLoader" class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin hidden"></div>
+      </button>
+
+      <div id="alertBox" class="hidden p-4 rounded-2xl text-center text-sm font-bold"></div>
+    </form>
+  </div>
+
+  <div id="summaryModal" class="hidden fixed inset-0 bg-black/60 z-[999] flex justify-center items-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
+      <h2 class="text-xl font-bold mb-4 text-center text-purple-700"><i class="fa-solid fa-clipboard-check"></i> สรุปข้อมูลการขนส่ง</h2>
+      <div id="summaryContent" class="text-sm bg-slate-50 p-4 rounded-xl text-slate-700 mb-6"></div>
+      <div class="flex gap-3 mt-4">
+        <button type="button" onclick="document.getElementById('summaryModal').classList.add('hidden')" class="w-full py-3 bg-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-300 transition"><i class="fa-solid fa-pen-to-square"></i> กลับไปแก้ไข</button>
+        <button type="button" onclick="finalSubmit()" class="w-full py-3 bg-green-600 text-white rounded-xl font-bold shadow-md hover:bg-green-700 transition"><i class="fa-solid fa-paper-plane"></i> ยืนยันการส่ง</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====================================================
+    // CONFIG — เปลี่ยน URL ตรงนี้หลัง Deploy GAS ใหม่
+    // ====================================================
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzWLWJdCGWR-yGrHRCxnfKPoOsOq8QqVSoRDMNGhPysbbUJdravm9q-uYUev2CwezXo/exec";
+    const myLiffId = "2010238040-Xwy9U5SD";
+
+    // ====================================================
+    // STATE
+    // ====================================================
+    let locCount = 1;
+    let gasCount = 0;
+    let globalPlaces = [];
+    let globalProducts = {};
+
+    // ====================================================
+    // GAS HELPER
+    // ====================================================
+    async function gasPost(action, extraData = {}) {
+      const res = await fetch(GAS_URL, {
+        method: "POST",
+        // ใช้ text/plain เพื่อหลีก CORS preflight ของ GAS
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, ...extraData }),
+      });
+      return res.json();
+    }
+
+    // ====================================================
+    // LOADER HELPERS
+    // ====================================================
+    function updateLoaderText(text) {
+      const el = document.getElementById('loaderStatusText');
+      if (el) el.innerText = text;
+    }
+
+    function hideFullScreenLoader() {
+      const loader = document.getElementById('fullScreenLoader');
+      if (loader && !loader.classList.contains('hidden')) {
+        loader.style.opacity = '0';
+        setTimeout(() => loader.classList.add('hidden'), 500);
+      }
+    }
+
+    function showLiffStatus(isSuccess) {
+      const box   = document.getElementById('liffStatusBox');
+      const icon  = document.getElementById('liffStatusIcon');
+      const title = document.getElementById('liffStatusTitle');
+      const desc  = document.getElementById('liffStatusDesc');
+
+      box.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-700', 'bg-amber-50', 'border-amber-200', 'text-amber-700');
+      icon.className = 'text-2xl mr-3 ml-1 ';
+
+      if (isSuccess) {
+        box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-700', 'border');
+        icon.classList.add('fa-brands', 'fa-line', 'text-emerald-500');
+        title.innerText = "เชื่อมต่อระบบ LINE สำเร็จ";
+        desc.innerText  = "ระบบพร้อมดึงแผนงานอัตโนมัติ";
+      } else {
+        box.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-700', 'border');
+        icon.classList.add('fa-solid', 'fa-circle-exclamation', 'text-amber-500');
+        title.innerText = "ไม่พบรหัสประจำตัว LINE";
+        desc.innerText  = "ระบบอาจไม่ดึงข้อมูลแผนงานอัตโนมัติ (ทดสอบผ่านเว็บ)";
+      }
+    }
+
+    // ====================================================
+    // LOAD INITIAL DATA จาก GAS
+    // ====================================================
+    async function loadInitialData() {
+      updateLoaderText('กำลังดึงข้อมูลพื้นฐานระบบ...');
+      try {
+        const data = await gasPost("getInitData");
+        if (!data || data.error) {
+          hideFullScreenLoader();
+          Swal.fire('แจ้งเตือน', 'ดึงข้อมูลไม่ได้: ' + (data?.error || 'Unknown'), 'warning');
+          return;
+        }
+
+        const dSel = document.getElementById('driverName');
+        dSel.innerHTML = '<option value="">-- เลือกพนักงานขับรถ --</option>';
+        data.drivers.forEach(v => dSel.innerHTML += `<option value="${v}">${v}</option>`);
+
+        const tSel = document.getElementById('truckId');
+        tSel.innerHTML = '<option value="">-- เลือกทะเบียนรถ --</option>';
+        data.trucks.forEach(v => tSel.innerHTML += `<option value="${v}">${v}</option>`);
+
+        globalPlaces   = Object.keys(data.places);
+        globalProducts = data.places;
+        renderPlaceDropdown(1);
+        hideFullScreenLoader();
+      } catch (err) {
+        hideFullScreenLoader();
+        Swal.fire('ข้อผิดพลาด', err.toString(), 'error');
+      }
+    }
+
+    // ====================================================
+    // LIFF INIT + ดึงใบงาน
+    // ====================================================
+    async function initializeLiffAndLoadPlan() {
+      const btnText = document.getElementById('btnText');
+      if (btnText) btnText.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังเชื่อมต่อ LINE...';
+
+      const timeoutSafe = setTimeout(() => {
+        if (btnText) btnText.innerHTML = '<i class="fa-solid fa-list-check"></i> ตรวจสอบข้อมูลก่อนส่ง';
+        Swal.fire('หมดเวลาเชื่อมต่อ', 'ระบบเชื่อมต่อ LINE ไม่สำเร็จในเวลาที่กำหนด โปรดกรอกข้อมูลเองครับ', 'warning');
+      }, 25000);
+
+      try {
+        updateLoaderText('1/3 กำลังตื่น (liff.init)...');
+        await liff.init({ liffId: myLiffId });
+
+        updateLoaderText('2/3 เช็คสถานะล็อกอิน...');
+
+        if (!liff.isLoggedIn()) {
+          clearTimeout(timeoutSafe);
+          showLiffStatus(false);
+          hideFullScreenLoader();
+
+          const result = await Swal.fire({
+            title: 'ยังไม่ได้เข้าสู่ระบบ LINE',
+            text: 'ระบบต้องการเข้าสู่ระบบ LINE เพื่อดึงข้อมูลแผนงานอัตโนมัติ คุณต้องการเข้าสู่ระบบตอนนี้หรือไม่?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#059669',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: 'เข้าสู่ระบบ LINE',
+            cancelButtonText: 'ข้าม (กรอกข้อมูลเอง)'
+          });
+
+          if (result.isConfirmed) {
+            liff.login();
+          } else {
+            if (btnText) btnText.innerHTML = '<i class="fa-solid fa-list-check"></i> ตรวจสอบข้อมูลก่อนส่ง';
+          }
+          return;
+        }
+
+        updateLoaderText('3/3 กำลังขอข้อมูล UID...');
+        const profile    = await liff.getProfile();
+        const lineUserId = profile.userId;
+
+        showLiffStatus(true);
+        if (btnText) btnText.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังค้นหาใบงาน...';
+        updateLoaderText('พบตัวตน! กำลังดึงใบงาน...');
+
+        const planData = await gasPost("getPlanByLineId", { lineUserId });
+        clearTimeout(timeoutSafe);
+
+        if (btnText) btnText.innerHTML = '<i class="fa-solid fa-list-check"></i> ตรวจสอบข้อมูลก่อนส่ง';
+
+        if (planData.found) {
+          document.querySelector('input[name="jobId"]').value = planData.jobId;
+          document.getElementById('driverName').value         = planData.driverName;
+          document.getElementById('truckId').value            = planData.truckId;
+          document.getElementById('deliveryPlace1').value     = planData.deliveryPlace1;
+          loadProductType(1);
+          Swal.fire({ icon: 'success', title: 'ดึงข้อมูลสำเร็จ', text: `พบใบงานของคุณ ${planData.driverName}` });
+        } else {
+          Swal.fire({ icon: 'info', title: 'ไม่พบใบงาน', text: planData.message });
+        }
+
+      } catch (err) {
+        clearTimeout(timeoutSafe);
+        showLiffStatus(false);
+        if (btnText) btnText.innerHTML = '<i class="fa-solid fa-list-check"></i> ตรวจสอบข้อมูลก่อนส่ง';
+        hideFullScreenLoader();
+        Swal.fire('พบปัญหาการเชื่อมต่อ LIFF', 'Error: ' + err.toString(), 'error');
+      }
+    }
+
+    // ====================================================
+    // DOM READY
+    // ====================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      populateSolarRates(document.getElementById('gasPriceInside'));
+
+      // Failsafe — ซ่อน loader ถ้าค้างนานเกิน 8 วินาที
+      setTimeout(() => {
+        const loader = document.getElementById('fullScreenLoader');
+        if (loader && !loader.classList.contains('hidden')) {
+          hideFullScreenLoader();
+        }
+      }, 8000);
+
+      loadInitialData();
+      initializeLiffAndLoadPlan();
+    });
+
+    // ====================================================
+    // FORM — SUMMARY + SUBMIT
+    // ====================================================
+    function prepareSummary() {
+      const form = document.getElementById('transportForm');
+
+      for (let i = 1; i <= locCount; i++) {
+        const alertBox = document.getElementById(`weightErrorAlert_${i}`);
+        if (alertBox && !alertBox.classList.contains('hidden')) {
+          Swal.fire('ข้อมูลไม่ถูกต้อง', `โปรดแก้ไขข้อมูลน้ำหนักรถใน จุดที่ ${i} ให้ถูกต้องก่อนครับ!`, 'warning');
+          return;
+        }
+      }
+
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+
+      const data = new FormData(form);
+      let totalDistance = 0;
+      let totalNetWeight = 0;
+      let routeHtml = '';
+
+      for (let i = 1; i <= locCount; i++) {
+        const startMile = parseFloat(data.get(`mileStartCompany_${i}`)) || 0;
+        const endMile   = parseFloat(data.get(`mileEndCompany_${i}`))   || 0;
+        const dist      = Math.max(endMile - startMile, 0);
+        totalDistance  += dist;
+
+        const netWeight  = parseFloat(data.get(`weightNetEnd_${i}`)) || 0;
+        totalNetWeight  += netWeight;
+
+        const place = data.get(`deliveryPlace${i}`) || '-';
+        routeHtml += `<li class="mb-1"><b>จุดที่ ${i}:</b> ${place} <br><span class="text-[11px] text-gray-500">(ระยะทาง: ${dist} กม. | น้ำหนักสุทธิ: ${netWeight} กก.)</span></li>`;
+      }
+
+      const gasInside = parseFloat(data.get('gasLitresInside')) || 0;
+      let gasOutside = 0;
+      if (data.get('hasOutsideGas') === 'yes') {
+        for (let i = 1; i <= gasCount; i++) {
+          gasOutside += parseFloat(data.get(`gasLitresOutside_${i}`)) || 0;
+        }
+      }
+      const totalGas  = gasInside + gasOutside;
+      const fuelRate  = totalGas > 0 ? (totalDistance / totalGas).toFixed(2) : "0.00";
+      const expFee    = data.get('hasExpressway') === 'yes' ? (parseFloat(data.get('expresswayFee_1')) || 0) : 0;
+      const repFee    = data.get('hasRepair')     === 'yes' ? (parseFloat(data.get('repairFee_1'))     || 0) : 0;
+      const totalExp  = expFee + repFee;
+
+      document.getElementById('summaryContent').innerHTML = `
+        <div class="border-b border-slate-200 pb-3 mb-3">
+          <p class="text-base text-purple-700 font-bold"><i class="fa-solid fa-file-invoice"></i> เลขใบงาน: ${data.get('jobId')}</p>
+          <p class="mt-1"><b>พนักงาน:</b> ${data.get('driverName')}</p>
+          <p><b>ทะเบียนรถ:</b> ${data.get('truckId')}</p>
+        </div>
+        <div class="mb-3">
+          <p class="font-bold text-slate-700 underline mb-2"><i class="fa-solid fa-route"></i> สรุปเส้นทาง (${locCount} จุด)</p>
+          <ul class="list-decimal pl-5 space-y-1 bg-white p-2 rounded-lg border border-slate-100 shadow-sm">${routeHtml}</ul>
+          <div class="mt-2 bg-emerald-50 p-2 rounded-lg border border-emerald-100">
+            <p class="text-emerald-700 font-bold">📍 รวมระยะทางทั้งสิ้น: ${totalDistance} กม.</p>
+            <p class="text-blue-700 font-bold">⚖️ รวมน้ำหนักสุทธิ: ${totalNetWeight} กก.</p>
+            <p class="text-blue-700 font-bold mt-1"><i class="fa-solid fa-gauge-high"></i> อัตราสิ้นเปลือง: ${fuelRate} กม./ลิตร</p>
+          </div>
+        </div>
+        <div class="border-t border-slate-200 pt-3">
+          <p><i class="fa-solid fa-gas-pump text-amber-500"></i> <b>รวมน้ำมัน:</b> ${totalGas} ลิตร <span class="text-xs text-gray-500">(ใน ${gasInside} / นอก ${gasOutside})</span></p>
+          <p><i class="fa-solid fa-wallet text-slate-500"></i> <b>ค่าใช้จ่ายรวม:</b> ${totalExp} บาท <span class="text-xs text-gray-500">(ทางด่วน ${expFee} / ซ่อม ${repFee})</span></p>
+        </div>
+      `;
+
+      document.getElementById('summaryModal').classList.remove('hidden');
+    }
+
+    function finalSubmit() {
+      document.getElementById('summaryModal').classList.add('hidden');
+      submitForm();
+    }
+
+    async function submitForm() {
+      const form = document.getElementById('transportForm');
+      const btn  = document.getElementById('submitBtn');
+
+      btn.disabled = true;
+      document.getElementById('btnText').innerHTML   = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังส่งข้อมูลเข้าระบบ...';
+      document.getElementById('btnLoader').classList.remove('hidden');
+
+      // รวบรวมข้อมูลฟอร์ม
+      const dataObj = {};
+      new FormData(form).forEach((val, key) => { dataObj[key] = val; });
+
+      // เพิ่มค่า net weight ที่เป็น readonly (FormData ไม่อ่านค่า readonly อัตโนมัติ)
+      for (let i = 1; i <= locCount; i++) {
+        dataObj[`weightNetStart_${i}`] = document.getElementById(`weightNetStart_${i}`).value;
+        dataObj[`weightNetEnd_${i}`]   = document.getElementById(`weightNetEnd_${i}`).value;
+      }
+
+      // แปลงรูปภาพเป็น base64
+      const gasBoxes = document.getElementById('gasContainer').children;
+      for (const box of gasBoxes) {
+        const boxId = box.id.split('_')[1];
+        dataObj[`gasFile_${boxId}`] = await fileToBase64(`file_gas_${boxId}`);
+      }
+      dataObj["expresswayFile_1"] = await fileToBase64("file_exp_1");
+      dataObj["repairFile_1"]     = await fileToBase64("file_repair_1");
+
+      try {
+        const res = await gasPost("saveReport", { formData: dataObj });
+        Swal.fire({
+          icon: res.success ? 'success' : 'error',
+          title: res.success ? 'สำเร็จ!' : 'ข้อผิดพลาด!',
+          text: res.message,
+          confirmButtonColor: '#9333ea'
+        });
+        if (res.success) {
+          form.reset();
+          resetUIStructure();
+        }
+      } catch (err) {
+        Swal.fire('เกิดปัญหาฝั่งระบบ!', err.toString(), 'error');
+      } finally {
+        restoreBtn();
+      }
+    }
+
+    function restoreBtn() {
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = false;
+      document.getElementById('btnText').innerHTML = '<i class="fa-solid fa-list-check"></i> ตรวจสอบข้อมูลก่อนส่ง';
+      document.getElementById('btnLoader').classList.add('hidden');
+    }
+
+    function resetUIStructure() {
+      for (let i = 2; i <= locCount; i++) {
+        const sec = document.getElementById(`sectionGroup_${i}`);
+        if (sec) sec.remove();
+      }
+      locCount = 1;
+      updateLabels();
+      document.getElementById('btnRemoveLocGroup').classList.add('hidden');
+      document.getElementById('gasContainer').innerHTML = '';
+      gasCount = 0;
+      document.getElementById('weightNetStart_1').value = "";
+      document.getElementById('weightNetEnd_1').value   = "";
+      toggleSection('gasOutsideSection', false);
+      toggleSection('expSection', false);
+      toggleSection('repairSection', false);
+    }
+
+    // ====================================================
+    // DROPDOWN HELPERS
+    // ====================================================
+    function populateSolarRates(selectElement) {
+      if (!selectElement) return;
+      for (let i = 30.00; i <= 50.00; i = +(i + 0.01).toFixed(2)) {
+        const opt = document.createElement('option');
+        opt.value       = i.toFixed(2);
+        opt.textContent = i.toFixed(2);
+        selectElement.appendChild(opt);
+      }
+    }
+
+    function renderPlaceDropdown(index) {
+      const el = document.getElementById(`deliveryPlace${index}`);
+      if (!el) return;
+      el.innerHTML = '<option value="">-- เลือกสถานที่ส่ง --</option>';
+      globalPlaces.forEach(p => el.innerHTML += `<option value="${p}">${p}</option>`);
+    }
+
+    function loadProductType(index) {
+      const placeVal = document.getElementById(`deliveryPlace${index}`).value.trim();
+      const prodSel  = document.getElementById(`productType${index}`);
+      if (!placeVal || !globalProducts[placeVal]) {
+        prodSel.innerHTML = '<option value="">-- เลือกสถานที่ก่อน --</option>';
+        return;
+      }
+      prodSel.innerHTML = '<option value="">-- เลือกชนิดสินค้า --</option>';
+      globalProducts[placeVal].forEach(p => prodSel.innerHTML += `<option value="${p}">${p}</option>`);
+    }
+
+    // ====================================================
+    // WEIGHT CALCULATION
+    // ====================================================
+    function calculateNetWeight(index, type) {
+      const emptyInput = document.getElementById(`weightEmpty${type}_${index}`);
+      const fullInput  = document.getElementById(`weightFull${type}_${index}`);
+      const netInput   = document.getElementById(`weightNet${type}_${index}`);
+      const alertBox   = document.getElementById(`weightErrorAlert_${index}`);
+      const emptyVal   = parseFloat(emptyInput.value) || 0;
+      const fullVal    = parseFloat(fullInput.value)  || 0;
+
+      if (emptyInput.value && fullInput.value) {
+        if (fullVal < emptyVal) {
+          alertBox.classList.remove('hidden');
+          netInput.value = "";
+        } else {
+          alertBox.classList.add('hidden');
+          netInput.value = (fullVal - emptyVal).toFixed(0);
+        }
+      } else {
+        netInput.value = "";
+        alertBox.classList.add('hidden');
+      }
+    }
+
+    // ====================================================
+    // DYNAMIC LOCATION GROUPS
+    // ====================================================
+    function addLocationGroupField() {
+      if (locCount >= 4) { Swal.fire('ข้อมูลเต็ม', 'ระบบรองรับจุดส่งสินค้าสูงสุด 4 จุดครับ', 'warning'); return; }
+      locCount++;
+      const container = document.getElementById('dynamicSectionsContainer');
+      const div = document.createElement('div');
+      div.id        = `sectionGroup_${locCount}`;
+      div.className = 'card-section border-l-4 border-slate-400 mt-4';
+      div.innerHTML = `
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2"><i class="fa-solid fa-map-marker-alt"></i> รายละเอียดจุดจัดส่งสินค้า จุดที่ ${locCount}</h3>
+          <span class="bg-slate-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">จุดที่ ${locCount}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 mb-3.5">
+          <div><label class="input-label text-xs">วันที่ขึ้นสินค้า ${locCount}</label><input type="date" name="datePick${locCount}" required class="input-box text-sm"></div>
+          <div><label class="input-label text-xs">วันที่ลงสินค้า ${locCount}</label><input type="date" name="dateDrop${locCount}" required class="input-box text-sm"></div>
+        </div>
+        <div class="space-y-3.5 mb-4">
+          <div><label class="input-label">สถานที่ส่ง ${locCount}</label><select name="deliveryPlace${locCount}" id="deliveryPlace${locCount}" onchange="loadProductType(${locCount})" required class="input-box"></select></div>
+          <div><label class="input-label">ชนิดสินค้า ${locCount}</label><select name="productType${locCount}" id="productType${locCount}" required class="input-box"><option value="">-- เลือกสถานที่ก่อน --</option></select></div>
+        </div>
+        <div class="mt-5 pt-4 border-t border-slate-200/80 space-y-4">
+          <div class="bg-slate-50/80 p-4 rounded-2xl border border-slate-200 shadow-inner">
+            <h4 class="text-xs font-bold text-slate-600 mb-3 flex items-center gap-1.5"><i class="fa-solid fa-weight text-purple-500"></i> ชั่งน้ำหนักรถ (จุดที่ ${locCount})</h4>
+            <div id="weightErrorAlert_${locCount}" class="hidden mb-3 p-2 bg-rose-100 text-rose-700 text-xs font-bold rounded-xl text-center">⚠️ รถหนักต้องมากกว่ารถเบาครับ</div>
+            <div class="grid grid-cols-3 gap-2.5">
+              <div><label class="block text-[11px] text-slate-500 font-medium mb-1">รถเบาต้นทาง</label><input type="number" id="weightEmptyStart_${locCount}" name="weightEmptyStart_${locCount}" oninput="calculateNetWeight(${locCount}, 'Start')" required class="input-box text-center text-sm" placeholder="กก."></div>
+              <div><label class="block text-[11px] text-slate-500 font-medium mb-1">รถหนักต้นทาง</label><input type="number" id="weightFullStart_${locCount}" name="weightFullStart_${locCount}" oninput="calculateNetWeight(${locCount}, 'Start')" required class="input-box text-center text-sm" placeholder="กก."></div>
+              <div><label class="block text-[11px] text-purple-700 font-bold mb-1">สุทธิต้นทาง</label><input type="number" id="weightNetStart_${locCount}" name="weightNetStart_${locCount}" readonly class="input-box input-readonly text-center text-sm" placeholder="0"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5 mt-3">
+              <div><label class="block text-[11px] text-slate-500 font-medium mb-1">รถเบาปลายทาง</label><input type="number" id="weightEmptyEnd_${locCount}" name="weightEmptyEnd_${locCount}" oninput="calculateNetWeight(${locCount}, 'End')" required class="input-box text-center text-sm" placeholder="กก."></div>
+              <div><label class="block text-[11px] text-slate-500 font-medium mb-1">รถหนักปลายทาง</label><input type="number" id="weightFullEnd_${locCount}" name="weightFullEnd_${locCount}" oninput="calculateNetWeight(${locCount}, 'End')" required class="input-box text-center text-sm" placeholder="กก."></div>
+              <div><label class="block text-[11px] text-emerald-700 font-bold mb-1">สุทธิปลายทาง</label><input type="number" id="weightNetEnd_${locCount}" name="weightNetEnd_${locCount}" readonly class="input-box input-readonly text-center text-sm" placeholder="0"></div>
+            </div>
+          </div>
+          <div class="bg-purple-50/40 p-4 rounded-2xl border border-purple-100 shadow-inner">
+            <h4 class="text-xs font-bold text-purple-700 mb-3 flex items-center gap-1.5"><i class="fa-solid fa-tachometer-alt"></i> มาตรวัดไมล์เดินทาง (จุดที่ ${locCount})</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="input-label text-xs" data-label="start-com-${locCount}">ไมล์เริ่มจากบริษัท</label><input type="number" name="mileStartCompany_${locCount}" required class="input-box text-sm" placeholder="km"></div>
+              <div><label class="input-label text-xs" data-label="start-cus-${locCount}">ไมล์ถึงลูกค้า</label><input type="number" name="mileStartCustomer_${locCount}" required class="input-box text-sm" placeholder="km"></div>
+              <div><label class="input-label text-xs" data-label="end-cus-${locCount}">ไมล์เริ่มจากลูกค้า</label><input type="number" name="mileEndCustomer_${locCount}" required class="input-box text-sm" placeholder="km"></div>
+              <div><label class="input-label text-xs" data-label="end-comp-${locCount}">ไมล์ถึงบริษัท</label><input type="number" name="mileEndCompany_${locCount}" required class="input-box text-sm" placeholder="km"></div>
+              <div class="col-span-2 grid grid-cols-2 gap-3 mt-1 pt-2 border-t border-dashed border-purple-200">
+                <div><label class="input-label text-xs" data-label="hub-start-${locCount}">เลขไมล์ดุมล้อออกบริษัท</label><input type="number" name="mileHubCompany_${locCount}" required class="input-box text-sm" placeholder="ระบุเลขดุมล้อ"></div>
+                <div><label class="input-label text-xs" data-label="hub-end-${locCount}">เลขไมล์ดุมล้อถึงบริษัท</label><input type="number" name="mileHubEndCompany_${locCount}" required class="input-box text-sm" placeholder="ระบุเลขดุมล้อ"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      container.appendChild(div);
+      renderPlaceDropdown(locCount);
+      updateLabels();
+      document.getElementById('btnRemoveLocGroup').classList.remove('hidden');
+    }
+
+    function removeLocationGroupField() {
+      if (locCount > 1) {
+        document.getElementById(`sectionGroup_${locCount}`).remove();
+        locCount--;
+        updateLabels();
+        if (locCount === 1) document.getElementById('btnRemoveLocGroup').classList.add('hidden');
+      }
+    }
+
+    function updateLabels() {
+      const set = (selector, text) => { const el = document.querySelector(`[data-label="${selector}"]`); if (el) el.innerText = text; };
+      const last = locCount;
+
+      if (last === 1) {
+        set('start-cus-1',  'ไมล์ถึงลูกค้า');
+        set('end-cus-1',    'ไมล์เริ่มจากลูกค้า');
+        set('end-comp-1',   'ไมล์ถึงบริษัท');
+        set('hub-end-1',    'เลขไมล์ดุมล้อถึงบริษัท');
+      } else {
+        set('start-cus-1',  'ไมล์ถึงลูกค้าจุดที่ 1');
+        set('end-cus-1',    'ไมล์เริ่มจากลูกค้าจุดที่ 1');
+        set('end-comp-1',   'ไมล์ถึงลูกค้าจุดที่ 2');
+        set('hub-end-1',    'เลขไมล์ดุมล้อถึงจุดที่ 1');
+      }
+
+      if (last >= 2) {
+        set('start-com-2',  'ไมล์เริ่มจากลูกค้าจุดที่ 1');
+        set('start-cus-2',  'ไมล์ถึงลูกค้าจุดที่ 2');
+        set('end-cus-2',    'ไมล์เริ่มจากลูกค้าจุดที่ 2');
+        set('end-comp-2',   last > 2 ? 'ไมล์ถึงลูกค้าจุดที่ 3' : 'ไมล์ถึงบริษัท');
+        set('hub-start-2',  'เลขไมล์ดุมล้อออกจากจุดที่ 1');
+        set('hub-end-2',    last > 2 ? 'เลขไมล์ดุมล้อถึงจุดที่ 2' : 'เลขไมล์ดุมล้อถึงบริษัท');
+      }
+
+      if (last >= 3) {
+        set('start-com-3',  'ไมล์เริ่มจากลูกค้าจุดที่ 2');
+        set('start-cus-3',  'ไมล์ถึงลูกค้าจุดที่ 3');
+        set('end-cus-3',    'ไมล์เริ่มจากลูกค้าจุดที่ 3');
+        set('end-comp-3',   last > 3 ? 'ไมล์ถึงลูกค้าจุดที่ 4' : 'ไมล์ถึงบริษัท');
+        set('hub-start-3',  'เลขไมล์ดุมล้อออกจากจุดที่ 2');
+        set('hub-end-3',    last > 3 ? 'เลขไมล์ดุมล้อถึงจุดที่ 3' : 'เลขไมล์ดุมล้อถึงบริษัท');
+      }
+
+      if (last === 4) {
+        set('start-com-4',  'ไมล์เริ่มจากลูกค้าจุดที่ 3');
+        set('start-cus-4',  'ไมล์ถึงลูกค้าจุดที่ 4');
+        set('end-cus-4',    'ไมล์เริ่มจากลูกค้าจุดที่ 4');
+        set('end-comp-4',   'ไมล์ถึงบริษัท');
+        set('hub-start-4',  'เลขไมล์ดุมล้อออกจากจุดที่ 3');
+        set('hub-end-4',    'เลขไมล์ดุมล้อถึงบริษัท');
+      }
+    }
+
+    // ====================================================
+    // TOGGLE SECTIONS
+    // ====================================================
+    function toggleSection(elementId, isShow) {
+      const section = document.getElementById(elementId);
+      if (!section) return;
+      if (isShow) {
+        section.classList.remove('hidden');
+        if (elementId === 'gasOutsideSection' && gasCount === 0) addGasField();
+      } else {
+        section.classList.add('hidden');
+      }
+    }
+
+    // ====================================================
+    // GAS FIELDS
+    // ====================================================
+    function addGasField() {
+      gasCount++;
+      const container = document.getElementById('gasContainer');
+      const div = document.createElement('div');
+      div.id        = `gasBox_${gasCount}`;
+      div.className = 'p-4 bg-white border border-slate-200 rounded-2xl relative shadow-sm transition-all';
+      div.innerHTML = `
+        <div class="flex justify-between items-center w-full mb-2.5">
+          <span class="gas-label text-[11px] font-bold text-amber-600 bg-amber-50 px-2.5 py-0.5 rounded-full whitespace-nowrap"></span>
+          <button type="button" onclick="removeGasField(${gasCount})" class="text-rose-500 hover:text-rose-700 p-1 text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-1">
+            <i class="fa-solid fa-trash-can"></i> ลบรายการนี้
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-3 mb-2.5">
+          <div><label class="input-label text-xs">จำนวนลิตร</label><input type="number" step="0.01" name="gasLitresOutside_${gasCount}" required class="input-box text-center"></div>
+          <div><label class="input-label text-xs">ราคาโซล่า (Rate)</label><select name="gasPriceOutside_${gasCount}" id="gasPriceOutside_${gasCount}" required class="input-box text-center cursor-pointer"><option value="" disabled selected>-- เลือกเรทราคา --</option></select></div>
+        </div>
+        <div><input type="file" accept="image/*" id="file_gas_${gasCount}" class="w-full text-xs text-slate-600 bg-slate-50 p-2 rounded-xl border"></div>
+      `;
+      container.appendChild(div);
+      populateSolarRates(document.getElementById(`gasPriceOutside_${gasCount}`));
+      reindexGasBoxes();
+    }
+
+    function removeGasField(id) {
+      const target = document.getElementById(`gasBox_${id}`);
+      if (target) {
+        target.remove();
+        reindexGasBoxes();
+        if (document.getElementById('gasContainer').children.length === 0) {
+          document.querySelector('input[name="hasOutsideGas"][value="no"]').checked = true;
+          toggleSection('gasOutsideSection', false);
+        }
+      }
+    }
+
+    function reindexGasBoxes() {
+      const boxes = document.getElementById('gasContainer').children;
+      for (let i = 0; i < boxes.length; i++) {
+        const label = boxes[i].querySelector('.gas-label');
+        if (label) label.innerText = `บิลนอกที่ ${i + 1}`;
+      }
+    }
+
+    // ====================================================
+    // FILE TO BASE64
+    // ====================================================
+    function fileToBase64(id) {
+      return new Promise((resolve) => {
+        const input = document.getElementById(id);
+        if (!input || input.files.length === 0) { resolve({ data: null, mimeType: "", fileName: "" }); return; }
+        const file   = input.files[0];
+        const reader = new FileReader();
+        reader.onload = (e) => resolve({ data: e.target.result, mimeType: file.type, fileName: file.name });
+        reader.readAsDataURL(file);
+      });
+    }
+  </script>
+</body>
+</html>
